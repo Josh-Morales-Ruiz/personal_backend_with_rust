@@ -39,6 +39,7 @@ pub async fn get_all(pool: &PgPool) -> Result<Vec<Tweet>, sqlx::Error> {
 
 pub async fn get_by_username(pool: &PgPool, username: &str) -> Result<Vec<Tweet>, sqlx::Error> {
     sqlx::query_as!(
+        Tweet,
         r#"
         SELECT  t.id, t.author_id, t.content, t.created_at,
                 u.username AS author_username,
@@ -48,7 +49,27 @@ pub async fn get_by_username(pool: &PgPool, username: &str) -> Result<Vec<Tweet>
         JOIN users u ON u.id = t.author_id
         WHERE u.username = $1
         ORDER BY t.created_at DESC
-        "#
+        "#,
+        username
+    )
+    .fetch_all(pool)
+    .await
+}
+
+pub async fn get_feed(pool: &PgPool, user_id: Uuid) -> Result<Vec<Tweet>, sqlx::Error> {
+    sqlx::query_as!(
+        Tweet,
+        r#"
+        SELECT  t.id, t.author_id, t.content, t.created_at,
+                u.username AS author_username,
+                u.display_name AS author_display_name,
+                u.avatar_url AS author_avatar_url
+        FROM tweets t
+        JOIN users u ON u.id = t.author_id
+        JOIN follows f ON f.following_id = t.author_id AND f.follower_id = $1
+        ORDER BY t.created_at DESC
+        "#,
+        user_id
     )
     .fetch_all(pool)
     .await
@@ -56,6 +77,7 @@ pub async fn get_by_username(pool: &PgPool, username: &str) -> Result<Vec<Tweet>
 
 pub async fn create(pool: &PgPool, input: CreateTweet) -> Result<Tweet, sqlx::Error> {
     sqlx::query_as!(
+        Tweet,
         r#"
         WITH inserted AS (
             INSERT INTO tweets (author_id, content)
@@ -65,7 +87,7 @@ pub async fn create(pool: &PgPool, input: CreateTweet) -> Result<Tweet, sqlx::Er
         SELECT  i.id, i.author_id, i.content, i.created_at,
                 u.username AS author_username,
                 u.display_name AS author_display_name,
-                u.avatar_url AS author_avatar_url,
+                u.avatar_url AS author_avatar_url
         FROM inserted i
         JOIN users u ON u.id = i.author_id
         "#,
